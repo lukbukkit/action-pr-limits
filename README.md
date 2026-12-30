@@ -4,8 +4,8 @@ A GitHub action which limits pull requests to given branches.
 ## Inputs
 
 You should at least specify one of the inputs, otherwise the usage of this action is pointless.
-If both inputs are given the allowlist will be preferred.
-You can use a full branch name or regular expression to match branch names.
+If both `allowlist` and `denylist` are given, the allowlist will be preferred.
+You can use a full branch name, an `owner:branch` label (to match the source repository owner as well), or a regular expression to match branch names.
 The inputs `whitelist` and `blacklist` are deprecated.
 
 ### `allowlist`
@@ -13,6 +13,10 @@ A list of branches which are allowed to merge into another branch.
 
 ### `denylist`
 A list of branches which aren't allowed to merge into another branch.
+
+### `local`
+A boolean flag to only accept pull requests from the base repository itself (rejecting pull requests from forked repositories).
+Accepted values are `true` or `false`, the default is `false`.
 
 ## Example usage
 In this example action we want to limit the branches from which pull requests into the `main` branch can be created.

@@ -26,6 +26,10 @@ inputs:
     description: "A list of forbidden branches"
     required: false
     default: ''
+  local:
+    description: 'Set to `true` to only accept pull requests from the local repository'
+    required: false
+    default: 'false'
 
 branding:
   color: "orange"
