@@ -1,45 +1,32 @@
 import * as core from '@actions/core';
 import * as github from '@actions/github';
 import {PullRequestEvent} from '@octokit/webhooks-types';
-import {ListResult, listContains} from './check.js';
+import {evaluatePullRequest} from './check.js';
 
-function handlePullRequest(allowedBranches: string[], forbiddenBranches: string[]): void {
-    if (allowedBranches.length > 0 && forbiddenBranches.length > 0) {
-        core.warning(
-            "You should either specify a allowlist or a denylist, not both at the same time. " +
-            "The allowlist will be used."
-        );
-    } else if (allowedBranches.length == 0 && forbiddenBranches.length == 0) {
-        core.warning("Both the allowlist and the denylist are empty.");
-        return;
+function handlePullRequest(allowedBranches: string[], forbiddenBranches: string[], local: boolean): void {
+    const pullRequestEvent = github.context.payload as PullRequestEvent;
+
+    const outcome = evaluatePullRequest({
+        number: pullRequestEvent.number,
+        headRef: pullRequestEvent.pull_request.head.ref.toLowerCase(),
+        baseRef: pullRequestEvent.pull_request.base.ref.toLowerCase(),
+        headLabel: pullRequestEvent.pull_request.head.label?.toLowerCase(),
+        baseLabel: pullRequestEvent.pull_request.base.label?.toLowerCase(),
+        headRepoId: pullRequestEvent.pull_request.head.repo?.id,
+        baseRepoId: pullRequestEvent.pull_request.base.repo.id,
+        allowedBranches,
+        forbiddenBranches,
+        local,
+    });
+
+    for (const warning of outcome.warnings) {
+        core.warning(warning);
     }
-
-    let pullRequestEvent = github.context.payload as PullRequestEvent;
-
-    const headRef = pullRequestEvent.pull_request.head.ref.toLowerCase(); // source
-    const baseRef = pullRequestEvent.pull_request.base.ref.toLowerCase(); // target
-
-    core.info(`Pull request #${pullRequestEvent.number}: ${headRef} -> ${baseRef}`);
-    core.info(`Allowed Branches: ${JSON.stringify(allowedBranches)}`);
-    core.info(`Forbidden Branches: ${JSON.stringify(forbiddenBranches)}`);
-
-    const allowDecision = listContains(headRef, allowedBranches);
-    const denyDecision = listContains(headRef, forbiddenBranches);
-
-    if (allowDecision == ListResult.ON_LIST) {
-        core.info(`The pull request is allowed. Branch '${headRef}' has been found on the allowlist.`);
-    } else if (allowDecision == ListResult.NOT_ON_LIST) {
-        core.setFailed(
-            `The pull request is forbidden. ` +
-            `Branch '${headRef}' hasn't been found on the allowlist for '${baseRef}'.`
-        );
-    } else if (denyDecision == ListResult.ON_LIST) {
-        core.setFailed(
-            `The pull request is forbidden. ` +
-            `Branch '${headRef}' has been found on the denylist for '${baseRef}'.`
-        );
-    } else if (denyDecision == ListResult.NOT_ON_LIST) {
-        core.info(`The pull request is allowed. Branch '${headRef}' hasn't been found on the denylist.`);
+    for (const info of outcome.infos) {
+        core.info(info);
+    }
+    if (!outcome.allowed && outcome.failureMessage) {
+        core.setFailed(outcome.failureMessage);
     }
 }
 
@@ -61,7 +48,13 @@ function main(): void {
 
     const allowedBranches = getInputs('allowlist').concat(getInputs('whitelist'));
     const forbiddenBranches = getInputs('denylist').concat(getInputs('blacklist'));
-    handlePullRequest(allowedBranches, forbiddenBranches);
+    const localInput = core.getInput('local').trim().toLowerCase();
+    if (localInput !== '' && localInput !== 'true' && localInput !== 'false') {
+        core.warning(`Invalid value '${localInput}' for 'local' input. Expected 'true' or 'false'; defaulting to 'false'.`);
+    }
+    const local = localInput === 'true';
+
+    handlePullRequest(allowedBranches, forbiddenBranches, local);
 }
 
 main();
